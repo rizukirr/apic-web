@@ -27,7 +27,7 @@ for how to make it your own), or [`example/`](https://github.com/rizukirr/apic/b
     ],
     "headers": [
         { "name": "Content-Type", "value": "application/json", "required": true },
-        { "name": "Authorization", "value": "Bearer {token}", "required": true }
+        { "name": "Authorization", "value": "Bearer $token", "required": true }
     ],
     "request": {
         "name": "Rizki Rakasiwi"
@@ -65,8 +65,11 @@ body.
 | `url` | yes | Request URL as a single free-form string, e.g. `https://api.example.com/users/{id}`. Path parameters are written inline as `{name}` tokens. |
 | `query` | no | Array of query parameters; see below. |
 | `headers` | yes | Array of request headers; see below. |
-| `request` | no | Request body: the raw JSON payload, written directly. Omit it when the endpoint has no body. |
+| `request` | no | Request body: the raw JSON payload, written directly. With a `Content-Type` that is not JSON a string is sent as plain text, and with `application/x-www-form-urlencoded` an object is sent as form fields. Omit it when the endpoint has no body. |
 | `multipart` | no | A multipart request body, as an array of parts; see [Multipart bodies](#multipart-bodies). Use it instead of `request`, not alongside it. |
+| `graphql` | no | A GraphQL request body, as an object with `query`, `variables` and `operationName`. See [GraphQL bodies](#graphql-bodies). Use it instead of `request` and `multipart`. |
+| `websocket` | no | A WebSocket exchange, as an object with `messages` and `timeout_ms`. See [WebSocket bodies](#websocket-bodies). Use it instead of `request`, `multipart` and `graphql`. |
+| `grpc` | no | A gRPC call, as an object with `proto`, `service`, `rpc`, `messages` and `timeout_ms`. See [gRPC bodies](#grpc-bodies). Use it instead of `request`, `multipart`, `graphql` and `websocket`. |
 | `responses` | yes | Array of responses; see below. |
 
 Each **query** parameter:
@@ -83,7 +86,7 @@ Each **header** (request or response):
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | yes | Header name, e.g. `Authorization`. |
-| `value` | yes | Example value, e.g. `Bearer {token}`. |
+| `value` | yes | Example value, e.g. `Bearer $token`. `$token` is filled when the request is sent, see [Variables and environments](#variables-and-environments). |
 | `required` | no | Whether the header is required (default `false`). |
 
 Each **response**:
@@ -97,7 +100,7 @@ Each **response**:
 | `multipart` | no | A multipart response body, as an array of parts. Use it instead of `schema`, not alongside it. |
 
 Path parameters are not a separate section: write them inline in the `url`
-string as `{name}` (e.g. `{id}` in `.../users/{id}`).
+string as `{name}` (e.g. `{id}` in `.../users/{id}`). The name starts with a letter or `_` and may hold letters, digits, `_`, `-` and `.`.
 
 > The request body has no wrapper key, it is the JSON value itself. A response's
 > body lives under `schema` (not `example`). Contracts written for the older
@@ -135,6 +138,77 @@ A request sets `request` or `multipart`, and a response sets `schema` or
 rejects a contract that sets both. In the desktop GUI, the body-type dropdown
 switches a body between JSON and Multipart while editing.
 
+## GraphQL bodies
+
+A request can carry a GraphQL operation instead of a JSON or multipart body. Set the method to `POST` and write the operation as a `graphql` object:
+
+```json
+"graphql": {
+    "query": "query GetUser($id: ID!) { user(id: $id) { id name } }",
+    "variables": { "id": "$userId" },
+    "operationName": "GetUser"
+}
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `query` | yes | The GraphQL document. It must not be empty. |
+| `variables` | no | A JSON object of variables for the operation. |
+| `operationName` | no | Which operation to run when the document holds more than one. |
+
+A request sets one of `request`, `multipart` or `graphql`, and `apic validate` rejects a contract that sets more than one. `apic send` posts the three fields as the standard JSON envelope. The `$name` substitution applies to `variables` only, so a `$` in the `query` is GraphQL syntax and is never replaced.
+
+## WebSocket bodies
+
+A request can describe a WebSocket exchange instead of an HTTP body. Set the method to `GET`, use a `ws://` or `wss://` URL, and write the messages to send as a `websocket` object:
+
+```json
+"websocket": {
+    "messages": [
+        { "name": "subscribe", "type": "json", "content": { "channel": "$channel" } },
+        { "name": "ping", "type": "text", "content": "ping" }
+    ],
+    "timeout_ms": 3000
+}
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `messages` | no | The messages to send, in order. Each has a `name`, a `type` and a `content`. |
+| `timeout_ms` | no | How long to listen after the last message, in milliseconds. It defaults to 5000. The most is 4294967295999. |
+
+A message has one of two types. A `json` message takes any JSON value as its `content`, and a `text` message takes a string. Both go out as text frames, and the `$name` substitution applies to the content of both.
+
+A request sets one of `request`, `multipart`, `graphql`, `websocket` or `grpc`, and `apic validate` rejects a contract that sets more than one. It also rejects a `websocket` contract whose method is not `GET`.
+
+## gRPC bodies
+
+A request can describe a unary or streaming gRPC call. Set the method to `POST`, use a `grpc://`, `grpcs://`, `http://` or `https://` URL, and write the call as a `grpc` object:
+
+```json
+"grpc": {
+    "proto": "protos/echo.proto",
+    "service": "echo.v1.Echo",
+    "rpc": "Repeat",
+    "messages": [{ "text": "$greeting", "times": 2 }],
+    "timeout_ms": 3000
+}
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `proto` | yes | The `.proto` file, as a path from the project root. |
+| `service` | yes | The service name, with its package (`echo.v1.Echo`). The name without the package (`Echo`) is accepted too. |
+| `rpc` | yes | The rpc name. |
+| `messages` | no | The request messages, each a JSON object that fits the rpc's input type. |
+| `timeout_ms` | no | How long the call may take once connected, in milliseconds. It defaults to 5000. The most is 4294967295999. |
+
+The `proto` path must stay inside the project, and `import` lines in the file resolve against the folder that holds it. An import must stay inside the project too, so one that leads outside it through a symlink, `..` or an absolute path stops the send. The `$name` substitution applies to the messages. No reflection is used, so the `.proto` is always needed. The messages are checked against the rpc when you send. An rpc that does not stream requests takes exactly one message, and an rpc that streams requests takes any number. Whether an rpc streams is read from the `.proto`, so the contract does not say it.
+
+Each entry in `responses` documents one gRPC status code, so `code` is the gRPC status, `0` for OK, `5` for NOT_FOUND and so on, and not an HTTP status. The example body is the reply message as JSON. A rpc that streams replies has an array of messages as its body.
+
+A request sets one of `request`, `multipart`, `graphql`, `websocket` or `grpc`, and `apic validate` rejects a contract that sets more than one. It also rejects a `grpc` contract whose method is not `POST`, one with an empty `proto`, `service` or `rpc`, and a message that is not a JSON object.
+
 ## Templates
 
 A **template** is a starter contract that `apic create -f <file>` copies from
@@ -159,7 +233,7 @@ endpoint starts consistent, with none of the boilerplate re-typed:
   `{{baseUrl}}/{{base_path}}/...` placeholder), so every endpoint targets the same
   host and version.
 - **Standing headers**, the ones every request carries, `Content-Type`,
-  `Authorization: Bearer {token}`, a `DeviceID`/`AppID`, each with its `required`
+  `Authorization: Bearer $token`, a `DeviceID`/`AppID`, each with its `required`
   flag set the way your API expects.
 - **A house response envelope**, if your API always wraps responses (e.g.
   `{ "statusCode", "message", "error", "value" }`), put that shape in the
@@ -175,7 +249,7 @@ itself changes, you edit one file and every *new* contract picks it up.
 
 ## Variables and environments
 
-Strings in the URL, query, headers and body can hold variables. `$name`, `${name}` and `{{name}}` are all replaced by the variable's value, and `$$` stands for a literal `$`. A name with no value is left as written, and `apic send` warns about it on stderr. Path params written `{name}` are filled from the same values.
+Strings in the URL, query, headers and body can hold variables. `$name`, `${name}` and `{{name}}` are all replaced by the variable's value, and `$$` stands for a literal `$`. A name with no value is left as written, and `apic send` warns about it on stderr. Path params written `{name}` are filled from the same values, in the URL only.
 
 Values come from an environment and from `--var` flags, and the flags win. An environment is a TOML file of `name = "value"` pairs. `.apic/env/<name>.toml` is shared with the team. `.apic/env/<name>.local.toml` holds your own values and overrides the shared file. Local files are gitignored through `.apic/.gitignore`.
 
