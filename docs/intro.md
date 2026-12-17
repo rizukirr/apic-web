@@ -51,11 +51,11 @@ New contracts start from the project template in `.apic/template/`, so the team'
 
 ## Desktop GUI
 
-`apic-gui` opens the same projects: browse and edit contracts in tables, edit JSON and multipart bodies, send requests with an environment and see the live response, import Postman collections and OpenAPI specs, export the project as either, and stage, commit, switch branches and resolve conflicts with git, all on the same files the CLI uses. See [GUI.md](gui.md).
+`apic-gui` opens the same projects: browse and edit contracts in tables, edit JSON and multipart bodies, send requests with an environment and see the live response, import Postman collections, OpenAPI specs and Bruno collections, export the project as either, and stage, commit, switch branches and resolve conflicts with git, all on the same files the CLI uses. See [GUI.md](gui.md).
 
 ## Contracts
 
-A contract is one JSON file per endpoint: name, method, URL, query params, headers, a request body and a list of responses. Bodies are the raw JSON payload, or a list of multipart parts. The full format, the templates and the project config are described in [CONTRACT.md](contract.md), and [`example/`](https://github.com/rizukirr/apic/blob/main/example) holds complete projects.
+A contract is one JSON file per endpoint: name, method, URL, query params, headers, a request body and a list of responses. Bodies are the raw JSON payload, a list of multipart parts, a GraphQL operation, a WebSocket exchange of messages to send and a listening window, or a gRPC call with a `.proto` file, a service and rpc, and the messages to send. The full format, the templates and the project config are described in [CONTRACT.md](contract.md), and [`example/`](https://github.com/rizukirr/apic/blob/main/example) holds complete projects.
 
 ## Commands
 
@@ -70,7 +70,7 @@ A contract is one JSON file per endpoint: name, method, URL, query params, heade
 | `apic open` | Open a contract or template in your editor. |
 | `apic remove` | Delete a contract or template. |
 | `apic validate` | Check contracts against the schema, for CI or a pre-commit hook. |
-| `apic convert` | Import a Postman collection or an OpenAPI spec as contracts. |
+| `apic convert` | Import a Postman collection, an OpenAPI spec or a Bruno collection (`--bruno`) as contracts. |
 | `apic export` | Export contracts as a Postman collection or an OpenAPI document. |
 | `apic send` | Send a contract's request and print the response. |
 | `apic check` | Send contracts and check the live responses against them. |
